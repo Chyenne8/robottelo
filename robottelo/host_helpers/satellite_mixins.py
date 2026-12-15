@@ -227,9 +227,17 @@ class ContentInfo:
 
     def get_reported_value(self, report_key):
         """
-        Runs satellite-maintain report generate and extracts the value for a given key
+        Runs satellite-maintain report generate and extracts the value for a given key.
+        Falls back to CLI-based report if satellite-maintain command is not found (e.g., in containerized Satellite).
         """
         result = self.execute(f'satellite-maintain report generate | grep -i "{report_key}"')
+        # Fallback to CLI-based report if satellite-maintain command is not found (containerized deployments)
+        if 'command not found' in result.stderr:
+            report_result = self.cli.SatelliteMaintainReport.condense()
+            assert report_result.status == 0, 'report failed'
+            report = "{" + report_result.stdout.strip().split("{")[1]
+            report_dict = json.loads(report)
+            return str(report_dict.get(report_key, ''))
         assert result.status == 0, f'report failed or key not found: {result.stderr}'
         return "".join(result.stdout.split(":", 1)[1].split())
 
